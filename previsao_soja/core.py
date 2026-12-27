@@ -10,7 +10,8 @@ import pandas as pd
 from sklearn.linear_model import LinearRegression
 
 FEATURES = ["chuva_media", "temp_media"]
-ALVO = "produtividade_soja"
+ALVO = "produtividade_soja"  # em t/ha
+KG_POR_SACA = 60
 
 
 def dados_exemplo() -> pd.DataFrame:
@@ -36,16 +37,25 @@ def coletar(df: pd.DataFrame, municipio: str, ano_safra: int) -> pd.DataFrame:
     return subset
 
 
-def prever(df: pd.DataFrame) -> float:
-    """Treina uma regressão linear (chuva + temperatura) e prevê a última linha."""
-    if df.empty:
+def prever(df: pd.DataFrame, treino: pd.DataFrame | None = None) -> float:
+    """Treina uma regressão linear (chuva + temperatura) e prevê, em t/ha, a
+    última linha de ``df``.
+
+    ``treino`` são os registros usados no ajuste. Sem ele, usa o próprio ``df``;
+    se ``df`` tiver uma linha só, isso apenas devolve o valor já observado.
+    """
+    treino = df if treino is None else treino
+    if df.empty or treino.empty:
         raise ValueError("Sem dados para treinar o modelo")
-    X = df[FEATURES]
-    y = df[ALVO]
     modelo = LinearRegression()
-    modelo.fit(X, y)
-    return float(modelo.predict(X.iloc[-1:])[0])
+    modelo.fit(treino[FEATURES], treino[ALVO])
+    return float(modelo.predict(df[FEATURES].iloc[-1:])[0])
 
 
 def formatar_relatorio(municipio: str, ano_safra: int, pred: float) -> str:
-    return f"Produtividade para {municipio}/{ano_safra}: {pred:.2f} sc/ha"
+    """``pred`` em t/ha; o relatório mostra também em sacas de 60 kg."""
+    sacas = pred * 1000 / KG_POR_SACA
+    return (
+        f"Produtividade para {municipio}/{ano_safra}: "
+        f"{pred:.2f} t/ha ({sacas:.1f} sc/ha)"
+    )
